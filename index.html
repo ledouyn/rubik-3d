@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+  <title>Rubik 3D 6 Mặt</title>
+  <style>
+    :root{
+      --bg1:#050814; --bg2:#0d1936; --accent:#5ea8ff; --gold:#ffd43b;
+      --size:clamp(190px,54vw,250px);
+    }
+    *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+    body{
+      min-height:100dvh;color:#fff;overflow:hidden;touch-action:none;
+      background:radial-gradient(circle at 50% 18%,#1b356e 0%,var(--bg2) 45%,var(--bg1) 100%);
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px
+    }
+    .top{text-align:center}
+    .badge{display:inline-block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#9bc5ff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);padding:4px 10px;border-radius:999px}
+    .res{font-size:clamp(18px,5vw,26px);font-weight:900;color:var(--gold);text-shadow:0 0 18px rgba(255,212,59,.35);min-height:36px;display:flex;align-items:center;justify-content:center;text-align:center;max-width:92vw}
+    .scene{width:var(--size);height:var(--size);perspective:900px;margin:10px 0}
+    .cube{width:100%;height:100%;position:relative;transform-style:preserve-3d;transform:rotateX(-24deg) rotateY(34deg);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+    .cube.instant{transition:none}
+    .face{
+      position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:6px;
+      background:rgba(6,12,28,.88);border:1.5px solid rgba(126,182,255,.55);border-radius:14px;
+      box-shadow:inset 0 0 24px rgba(0,0,0,.65),0 18px 40px rgba(0,0,0,.45);
+      backface-visibility:hidden
+    }
+    .f{transform:translateZ(calc(var(--size)/2))}
+    .b{transform:rotateY(180deg) translateZ(calc(var(--size)/2))}
+    .r{transform:rotateY(90deg) translateZ(calc(var(--size)/2))}
+    .l{transform:rotateY(-90deg) translateZ(calc(var(--size)/2))}
+    .t{transform:rotateX(90deg) translateZ(calc(var(--size)/2))}
+    .d{transform:rotateX(-90deg) translateZ(calc(var(--size)/2))}
+    .c{
+      border-radius:8px;display:flex;align-items:center;justify-content:center;
+      font-size:clamp(9px,2.5vw,12px);font-weight:800;text-align:center;padding:3px;
+      outline:none;word-break:break-word;user-select:none;transition:transform .15s,box-shadow .15s
+    }
+    .f .c{background:linear-gradient(155deg,#2b7fff,#113db3);border:1px solid #8cc0ff}
+    .b .c{background:linear-gradient(155deg,#22c55e,#116b34);border:1px solid #86efac}
+    .r .c{background:linear-gradient(155deg,#ef4444,#991b1b);border:1px solid #fca5a5}
+    .l .c{background:linear-gradient(155deg,#f97316,#9a3412);border:1px solid #fdba74}
+    .t .c{background:linear-gradient(155deg,#eab308,#854d0e);border:1px solid #fde047;color:#141414}
+    .d .c{background:linear-gradient(155deg,#a855f7,#581c87);border:1px solid #d8b4fe}
+    .c[contenteditable="true"]{user-select:text;box-shadow:inset 0 0 0 2px #fff}
+    .c.on{transform:scale(1.06);background:var(--gold) !important;color:#111 !important;border-color:#fff !important;box-shadow:0 0 18px var(--gold)}
+    .btns{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:380px;justify-content:center}
+    button{flex:1 1 30%;min-width:105px;padding:12px 14px;border:0;border-radius:999px;font-weight:800;font-size:13px;cursor:pointer}
+    .spin{background:linear-gradient(135deg,#ffe07d,#e5b547);color:#1d1302}
+    .mode{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.22)}
+    .danger{background:rgba(239,68,68,.18);color:#fecaca;border:1px solid rgba(248,113,113,.35)}
+    .hint{font-size:12px;color:#cbd5e1;text-align:center;max-width:380px}
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div class="badge">6 Mặt • 54 Ô • Tự Lưu</div>
+    <div class="res" id="out">SẴN SÀNG</div>
+  </div>
+  <div class="scene" id="scene"><div class="cube instant" id="cube"></div></div>
+  <div class="btns">
+    <button class="spin" onclick="spin()">QUAY</button>
+    <button class="mode" id="mBtn" onclick="toggleEdit()">CHẾ ĐỘ: XOAY</button>
+    <button class="danger" onclick="resetAll()">ĐẶT LẠI</button>
+  </div>
+  <div class="hint" id="hint">Kéo/vuốt 360° để xem đủ 6 mặt (Trước, Sau, Phải, Trái, Trên, Dưới)</div>
+  <script>
+    const faces=['f','b','r','l','t','d'];
+    const names={f:'Trước',b:'Sau',r:'Phải',l:'Trái',t:'Trên',d:'Dưới'};
+    const key='rubik6_web_v2';
+    let data=JSON.parse(localStorage.getItem(key)||'null')||{};
+    const cube=document.getElementById('cube'),cells=[];
+    faces.forEach(f=>{
+      const el=document.createElement('div');el.className='face '+f;
+      if(!Array.isArray(data[f])||data[f].length!==9)data[f]=Array.from({length:9},(_,i)=>names[f]+' '+(i+1));
+      data[f].forEach((t,i)=>{
+        const c=document.createElement('div');c.className='c';c.textContent=t;
+        c.oninput=()=>{data[f][i]=c.textContent;localStorage.setItem(key,JSON.stringify(data))};
+        el.appendChild(c);cells.push(c);
+      });
+      cube.appendChild(el);
+    });
+    let rx=-24,ry=34,drag=0,lx=0,ly=0,edit=0,busy=0;
+    const upd=(instant=false)=>{
+      cube.classList.toggle('instant',instant);
+      cube.style.transform=`rotateX(${rx}deg) rotateY(${ry}deg)`;
+    };
+    upd(true);
+    function toggleEdit(){
+      edit=!edit;
+      cells.forEach(c=>c.contentEditable=edit);
+      document.getElementById('mBtn').textContent=edit?'CHẾ ĐỘ: SỬA':'CHẾ ĐỘ: XOAY';
+      document.getElementById('hint').textContent=edit?'Chạm vào ô bất kỳ để sửa chữ (tự lưu trình duyệt)':'Kéo/vuốt 360° để xem đủ 6 mặt';
+    }
+    function resetAll(){
+      if(!confirm('Đặt lại toàn bộ 54 ô về mặc định?'))return;
+      localStorage.removeItem(key);location.reload();
+    }
+    const sc=document.getElementById('scene');
+    sc.onpointerdown=e=>{if(edit)return;drag=1;lx=e.clientX;ly=e.clientY;upd(true)};
+    window.onpointermove=e=>{if(!drag)return;ry+=(e.clientX-lx)*.65;rx-=(e.clientY-ly)*.65;lx=e.clientX;ly=e.clientY;upd(true)};
+    window.onpointerup=()=>drag=0;
+    function spin(){
+      if(busy)return;busy=1;let n=24;
+      const iv=setInterval(()=>{
+        rx+=(Math.random()*55+25);ry+=(Math.random()*65+35);upd(false);
+        cells.forEach(c=>c.classList.remove('on'));
+        const pick=cells[Math.floor(Math.random()*cells.length)];
+        pick.classList.add('on');
+        if(--n<=0){clearInterval(iv);document.getElementById('out').textContent=pick.textContent.trim()||'TRỐNG';busy=0;}
+      },95);
+    }
+  </script>
+</body>
+</html>
